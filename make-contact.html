@@ -13,7 +13,7 @@
 </div><p id="availability" class="muted"></p><div id="messages" class="messages" role="log" aria-live="polite"></div><form id="compose" hidden>
 <div id="bookingDetails" class="booking-fields" hidden><h3>Request an appearance</h3><p class="muted">Send a private booking inquiry directly to this artist. This is not a confirmed booking or public gig listing.</p>
 <label for="bookingVenue">Event or venue name</label><input id="bookingVenue" maxlength="120" placeholder="Venue, festival, or private event">
-<label for="bookingDate">Preferred event date (optional)</label><input type="date" id="bookingDate">
+<label for="bookingDate">Preferred event date (optional)</label><input type="date" id="bookingDate"><p id="calendarAvailability" class="muted" role="status"></p>
 <label for="bookingPlace">City / location</label><input id="bookingPlace" maxlength="140" placeholder="City and state, country">
 <label for="bookingBudget">Budget or proposed fee (optional)</label><input id="bookingBudget" maxlength="100" placeholder="Fee range or terms">
 </div><label for="body"><strong id="messageLabel">Your message</strong></label><textarea id="body" maxlength="2000" required placeholder="Write a respectful, music-related message."></textarea><div class="toolbar"><span class="muted"><span id="count">0</span> / 2000</span><button type="submit" id="send">Send message</button></div></form></div></section>
@@ -25,6 +25,7 @@ const $=id=>document.getElementById(id),uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9
 let user=null,peer=null,people=new Map(),listedPeers=new Set(),publishedArtists=new Map(),prefs=new Map(),all=[],generation=0,refreshing=false;
 const kind=new URLSearchParams(location.search).get('kind')==='gig'?'gig':'message';
 $('bookingDetails').hidden=kind!=='gig';
+const requestedDate=new URLSearchParams(location.search).get('date');if(kind==='gig'&&requestedDate&&/^\d{4}-\d{2}-\d{2}$/.test(requestedDate))$('bookingDate').value=requestedDate;
 $('messageLabel').textContent=kind==='gig'?'Event details and invitation':'Your message';
 $('send').textContent=kind==='gig'?'Send booking inquiry':'Send message';
 $('body').placeholder=kind==='gig'?'Tell the artist about the event, audience, performance requirements and the best next step.':'Write a respectful, music-related message.';
@@ -98,7 +99,7 @@ $('availability').textContent=!peer?'Start a conversation with a listed member o
  myPreference?.ignored?'This conversation is ignored. You can still read and send messages.':
  eligible?'Private conversation. Hiding your profile does not end this contact.':
  'This member is not listed for new inquiries and has not established a conversation with you.';
-status('Messages loaded. '+all.length+' message(s) available.');
+status('Messages loaded. '+all.length+' message(s) available.');if(kind==='gig')void checkCalendarDate();
 }
 function fail(e){status(e?.message||'Messages unavailable. Please try again.');}
 async function changePreference(key){
@@ -133,6 +134,17 @@ $('compose').addEventListener('submit',async e=>{e.preventDefault();const note=$
 const message=extra+note;
 if(!note||message.length>2000||!peer||!uuid.test(peer)){if(message.length>2000)status('Please shorten the booking inquiry to 2,000 characters.');return;}$('send').disabled=true;try{if(!await access())return;const {error}=await db.from('connect_direct_messages').insert({sender_id:user.id,recipient_id:peer,body:message});if(error)throw new Error(error.code==='42501'?'This member is not accepting messages from you.':error.message);$('body').value='';if(kind==='gig'){for(const id of ['bookingVenue','bookingDate','bookingPlace','bookingBudget'])$(id).value='';}$('count').textContent='0';await reload();}catch(e){fail(e)}finally{$('send').disabled=false;}});
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){user=null;access().catch(fail)}});
+
+let dateCheckSeq=0;
+async function checkCalendarDate(){
+ const tick=++dateCheckSeq,date=$('bookingDate').value,artist=peer;
+ $('calendarAvailability').textContent='';
+ if(kind!=='gig'||!date||!artist||!user)return;
+ const {data,error}=await db.rpc('connect_calendar_can_request',{p_artist:artist,p_day:date});
+ if(tick!==dateCheckSeq||artist!==peer||date!==$('bookingDate').value)return;
+ $('calendarAvailability').textContent=error?'Calendar availability could not be verified.':data?'Artist has indicated availability for this date. Confirmation is still required.':'Availability not confirmed for this date. Ask the artist directly.';
+}
+$('bookingDate').addEventListener('change',checkCalendarDate);
 const param=new URLSearchParams(location.search).get('member');if(param&&uuid.test(param))peer=param;
 try{await reload()}catch(e){fail(e)}
 // Refresh on return to the tab and periodically while the inbox is visible.
