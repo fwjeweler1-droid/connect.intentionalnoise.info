@@ -15,10 +15,10 @@ revoke all on public.connect_calendar_entries from public,anon,authenticated;
 grant select,insert,update,delete on public.connect_calendar_entries to authenticated;
 create policy calendar_owner_read on public.connect_calendar_entries for select to authenticated using (owner_id=(select auth.uid()));
 create policy calendar_paid_insert on public.connect_calendar_entries for insert to authenticated with check (
- owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=owner_id and p.status='paid'));
+ owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=connect_calendar_entries.owner_id and p.status='paid'));
 create policy calendar_paid_update on public.connect_calendar_entries for update to authenticated using (
- owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=owner_id and p.status='paid'))
- with check (owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=owner_id and p.status='paid'));
+ owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=connect_calendar_entries.owner_id and p.status='paid'))
+ with check (owner_id=(select auth.uid()) and exists(select 1 from public.artist_verification_payments p where p.user_id=connect_calendar_entries.owner_id and p.status='paid'));
 create policy calendar_owner_delete on public.connect_calendar_entries for delete to authenticated using (owner_id=(select auth.uid()));
 
 -- Public projection: only distinct dates, never event kinds, titles, counts, or owner records.
