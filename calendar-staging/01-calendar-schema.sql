@@ -47,19 +47,19 @@ grant execute on function public.connect_calendar_public_days(text,date,date) to
 -- Inquiry eligibility returns only whether the owner explicitly marked the day available
 -- and has no booked/unavailable/private conflict. Never returns event details.
 create function connect_calendar_private.can_request(p_artist uuid,p_day date)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and p_day>=current_date and
  exists(select 1 from public.artist_pages a where a.user_id=p_artist and a.published=true and a.approved_at is not null)
  and exists(select 1 from public.artist_verification_payments p where p.user_id=p_artist and p.status='paid')
  and exists(select 1 from public.connect_calendar_entries e where e.owner_id=p_artist and e.day=p_day and e.kind='available' and e.public_dot)
  and not exists(select 1 from public.connect_calendar_entries e where e.owner_id=p_artist and e.day=p_day and e.kind in ('booked','unavailable','private'))
-$;
+$$;
 revoke all on function connect_calendar_private.can_request(uuid,date) from public,anon;
 grant execute on function connect_calendar_private.can_request(uuid,date) to authenticated;
 create function public.connect_calendar_can_request(p_artist uuid,p_day date)
-returns boolean language sql stable security invoker set search_path='' as $
+returns boolean language sql stable security invoker set search_path='' as $$
  select connect_calendar_private.can_request(p_artist,p_day)
-$;
+$$;
 revoke all on function public.connect_calendar_can_request(uuid,date) from public,anon;
 grant execute on function public.connect_calendar_can_request(uuid,date) to authenticated;
 commit;
