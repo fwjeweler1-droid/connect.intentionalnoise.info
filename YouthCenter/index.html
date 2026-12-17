@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Young Creators Music Lab | Connect</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eef6fa;background:#101d28;font:16px/1.5 system-ui,sans-serif}header{padding:14px 22px;background:#142633;display:flex;align-items:center;gap:16px;flex-wrap:wrap}header strong{margin-right:auto}a{color:#7de1df}main{max-width:820px;margin:36px auto;padding:24px}h1{line-height:1.1}button,.link{display:inline-block;background:#7de1df;color:#10282e;border-radius:8px;border:0;padding:12px 16px;font:700 1rem system-ui;text-decoration:none;cursor:pointer;margin:6px 8px 6px 0}#lab{display:block;width:100%;height:calc(100dvh - 64px);border:0;background:white}#lab[hidden],main[hidden]{display:none}#accessState{min-height:48px}.error{color:#ffdd9f}
+</style></head><body>
+<header><strong>INTENTIONAL NOISE CONNECT · YOUTH CENTER</strong><span id="roleLabel"></span><a href="/auth.html#signedIn">Return to Connect</a></header>
+<main id="gate"><h1>Young Creators Music Lab</h1><p>Access is by program invitation only. Sign in with the Connect account approved for this program.</p><p id="accessState" role="status" aria-live="polite">Checking access…</p><a class="link" href="/auth.html#auth" target="_blank" rel="noopener">Open Connect sign-in</a><button id="retry" type="button">Check my access</button><noscript>JavaScript is required to confirm your Connect account.</noscript></main>
+<iframe id="lab" title="Young Creators Music Lab" hidden sandbox="allow-scripts allow-same-origin allow-downloads allow-modals" referrerpolicy="no-referrer"></iframe>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.95.0';
+const client=createClient('https://xyudcdgjyormlokwhfoi.supabase.co','sb_publishable_-gMviWXPBzov-2D-htf9iA_y6ZVV-q0',{auth:{flowType:'pkce',detectSessionInUrl:true,autoRefreshToken:true,persistSession:true}});
+const $=id=>document.getElementById(id), frame=$('lab'), gate=$('gate'), status=$('accessState');
+let loaded='', request=0;
+function close(message){loaded='';frame.hidden=true;frame.removeAttribute('srcdoc');gate.hidden=false;$('roleLabel').textContent='';status.textContent=message;}
+async function check(){
+ const id=++request;
+ try{
+  const {data:{user},error}=await client.auth.getUser();
+  if(id!==request)return;
+  if(error||!user||!user.email_confirmed_at){close('Please sign in with a verified Connect account.');return;}
+  const permission=await client.from('youthcenter_materials').select('role,version').maybeSingle();
+  if(id!==request)return;
+  if(permission.error){close('Unable to confirm permission. Please try again.');return;}
+  const p=permission.data;
+  if(!p||!['student','instructor'].includes(p.role)){close('This Connect account has not been approved for YouthCenter. Contact your program instructor.');return;}
+  const identity=user.id+':'+p.role+':'+p.version;
+  if(identity===loaded)return;
+  close('Opening your approved classroom…');
+  const {data, error: materialError}=await client.from('youthcenter_materials').select('role,version,html').eq('role',p.role).eq('version',p.version).maybeSingle();
+  if(id!==request)return;
+  if(materialError||!data||data.role!==p.role||typeof data.html!=='string'){close('Access could not be confirmed.');return;}
+  if(!/^[a-f0-9-]{36}$/i.test(user.id)){close('Invalid session.');return;}
+  frame.srcdoc=data.html.replaceAll('__YC_ACCOUNT_ID__',user.id);
+  loaded=identity;
+  $('roleLabel').textContent=p.role==='instructor'?'Instructor preview':'Student preview';
+  gate.hidden=true;frame.hidden=false;
+ }catch(e){if(id===request)close('Unable to confirm permission. Please try again.');}
+}
+$('retry').addEventListener('click',check);
+client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){++request;close('You have signed out.');}else if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){setTimeout(check,0);}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check();});
+window.addEventListener('focus',check);
+setInterval(check,30000);
+check();
+</script></body></html>
